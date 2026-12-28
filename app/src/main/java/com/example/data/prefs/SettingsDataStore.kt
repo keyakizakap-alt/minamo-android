@@ -2,19 +2,25 @@ package com.example.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AppSettings
 import com.example.domain.model.LifestyleProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.minamoDataStore: DataStore<Preferences> by preferencesDataStore(
   name = "minamo_settings",
+  // 設定ファイルが壊れても起動不能にせず、初期値に戻す
+  corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 /** DataStore による設定・生活スタイル診断の保存 */
@@ -35,7 +41,9 @@ class SettingsDataStore(private val context: Context) {
   }
 
   val settings: Flow<AppSettings> =
-    context.minamoDataStore.data.map { prefs ->
+    context.minamoDataStore.data.catch { e ->
+      if (e is IOException) emit(emptyPreferences()) else throw e
+    }.map { prefs ->
       AppSettings(
         remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
         hidePrices = prefs[Keys.HIDE_PRICES] ?: false,
@@ -71,6 +79,10 @@ class SettingsDataStore(private val context: Context) {
 
   suspend fun markHelpSeen() {
     context.minamoDataStore.edit { it[Keys.HELP_SEEN] = true }
+  }
+
+  suspend fun clearAll() {
+    context.minamoDataStore.edit { it.clear() }
   }
 
   suspend fun saveLifestyle(profile: LifestyleProfile) {

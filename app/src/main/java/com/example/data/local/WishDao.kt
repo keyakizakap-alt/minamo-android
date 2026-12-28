@@ -59,6 +59,13 @@ interface WishDao {
   @Query("UPDATE wishes SET imagePath = NULL, updatedAt = :updatedAt WHERE id = :id")
   suspend fun clearImagePath(id: String, updatedAt: Long)
 
+  @Query("UPDATE wishes SET notifiedAt = :notifiedAt WHERE id = :id")
+  suspend fun markNotified(id: String, notifiedAt: Long)
+
+  /** 削除から一定期間たった行を物理削除（OCRで読み取った文字も端末から消す） */
+  @Query("DELETE FROM wishes WHERE deletedAt IS NOT NULL AND deletedAt < :threshold")
+  suspend fun purgeDeleted(threshold: Long): Int
+
   @Query("DELETE FROM wishes")
   suspend fun hardDeleteAll()
 }

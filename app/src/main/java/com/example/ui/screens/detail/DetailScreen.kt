@@ -26,7 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -36,7 +36,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import com.example.domain.model.RepeatCycle
 import com.example.domain.model.Wish
 import com.example.domain.model.WishStatus
 import com.example.domain.model.sanitizeHttpUrl
+import com.example.ui.components.EmptyCatState
 import com.example.ui.components.PageHeader
 import com.example.ui.components.WishImage
 
@@ -79,17 +81,17 @@ fun DetailScreen(
   BackHandler(onBack = onBack)
   val uriHandler = LocalUriHandler.current
 
-  var name by remember(wish.id) { mutableStateOf(wish.name) }
-  var brand by remember(wish.id) { mutableStateOf(wish.brand.orEmpty()) }
-  var category by remember(wish.id) { mutableStateOf(wish.category) }
-  var priceText by remember(wish.id) { mutableStateOf(wish.price?.toString().orEmpty()) }
-  var shop by remember(wish.id) { mutableStateOf(wish.shop.orEmpty()) }
-  var url by remember(wish.id) { mutableStateOf(wish.url.orEmpty()) }
-  var description by remember(wish.id) { mutableStateOf(wish.description) }
-  var remindAt by remember(wish.id) { mutableStateOf(wish.remindAt) }
-  var reminderReason by remember(wish.id) { mutableStateOf(wish.reminderReason) }
-  var repeat by remember(wish.id) { mutableStateOf(wish.repeat) }
-  var status by remember(wish.id) { mutableStateOf(wish.status) }
+  var name by rememberSaveable(wish.id) { mutableStateOf(wish.name) }
+  var brand by rememberSaveable(wish.id) { mutableStateOf(wish.brand.orEmpty()) }
+  var category by rememberSaveable(wish.id) { mutableStateOf(wish.category) }
+  var priceText by rememberSaveable(wish.id) { mutableStateOf(wish.price?.toString().orEmpty()) }
+  var shop by rememberSaveable(wish.id) { mutableStateOf(wish.shop.orEmpty()) }
+  var url by rememberSaveable(wish.id) { mutableStateOf(wish.url.orEmpty()) }
+  var description by rememberSaveable(wish.id) { mutableStateOf(wish.description) }
+  var remindAt by rememberSaveable(wish.id) { mutableStateOf(wish.remindAt) }
+  var reminderReason by rememberSaveable(wish.id) { mutableStateOf(wish.reminderReason) }
+  var repeat by rememberSaveable(wish.id) { mutableStateOf(wish.repeat) }
+  var status by rememberSaveable(wish.id) { mutableStateOf(wish.status) }
   var errorText by remember { mutableStateOf<String?>(null) }
   var categoryMenuExpanded by remember { mutableStateOf(false) }
 
@@ -118,7 +120,7 @@ fun DetailScreen(
       PageHeader(
         eyebrow = "A LITTLE CLOSER LOOK",
         title = if (wish.isDraft) "見つけたものを確認しよう" else "この「欲しい」を詳しく",
-        subtitle = "手動で直した項目は、将来のAI解析でも上書きされません。",
+        subtitle = "読み取り結果が違っていたら、ここで直せます。",
       )
     }
 
@@ -155,7 +157,7 @@ fun DetailScreen(
             ) {
               Text("購入先を開く")
               Spacer(modifier = Modifier.width(4.dp))
-              Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+              Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
             }
           }
         }
@@ -182,7 +184,7 @@ fun DetailScreen(
               modifier = Modifier.size(16.dp),
             )
             Text(
-              text = "手動編集を保護中（${wish.editedFields.size}項目）",
+              text = "自分で直した項目：${wish.editedFields.size}こ",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -208,7 +210,7 @@ fun DetailScreen(
           OutlinedTextField(
             value = name,
             onValueChange = {
-              name = it
+              name = it.take(100)
               errorText = null
             },
             label = { Text("商品名（必須）") },
@@ -228,7 +230,7 @@ fun DetailScreen(
             )
             OutlinedTextField(
               value = priceText,
-              onValueChange = { priceText = it.filter { ch -> ch.isDigit() } },
+              onValueChange = { priceText = it.filter { ch -> ch in '0'..'9' }.take(9) },
               label = { Text("価格（円）") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -250,7 +252,7 @@ fun DetailScreen(
               trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuExpanded) },
               modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
             )
             ExposedDropdownMenu(
               expanded = categoryMenuExpanded,
@@ -289,7 +291,7 @@ fun DetailScreen(
 
           OutlinedTextField(
             value = description,
-            onValueChange = { description = it },
+            onValueChange = { description = it.take(2_000) },
             label = { Text("メモ") },
             minLines = 2,
             maxLines = 4,
@@ -467,5 +469,17 @@ fun DetailScreen(
         }
       }
     }
+  }
+}
+
+/** 通知を開いたときに、対象がすでに削除されていた場合の画面 */
+@Composable
+fun MissingWishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+  Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+    EmptyCatState(
+      title = "この「欲しい」は見つかりません",
+      description = "すでに削除されたか、整理されたようです。",
+      action = { OutlinedButton(onClick = onBack) { Text("戻る") } },
+    )
   }
 }

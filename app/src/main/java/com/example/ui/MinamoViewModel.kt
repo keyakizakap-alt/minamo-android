@@ -12,6 +12,7 @@ import com.example.domain.model.EditableField
 import com.example.domain.model.LifestyleProfile
 import com.example.domain.model.Wish
 import com.example.domain.model.WishStatus
+import com.example.domain.model.extractHttpUrl
 import com.example.domain.model.sanitizeHttpUrl
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -33,6 +36,8 @@ sealed interface ImportState {
 
 /** 画面全体で共有する状態 */
 data class MinamoUiState(
+  /** DBと設定の初回読み込みが終わったか（「見つからない」と「読み込み中」を区別する） */
+  val isLoaded: Boolean = false,
   val wishes: List<Wish> = emptyList(),
   val drafts: List<Wish> = emptyList(),
   val settings: AppSettings = AppSettings(),
@@ -60,7 +65,14 @@ class MinamoViewModel(
   private val ocrAnalyzer = container.ocrAnalyzer
   private val alarmScheduler = container.alarmScheduler
 
-  private val _spotlightIndex = MutableStateFlow(0)
+  /** 約5.2秒ごとにホームの猫吹き出しを切り替える（画面を見ている間だけ動く） */
+  private val spotlightTicker = flow {
+    var index = 0
+    while (true) {
+      emit(index++)
+      delay(5_200L)
+    }
+  }
   private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
   private val _message = MutableStateFlow<String?>(null)
   private val _undoDeletedWishId = MutableStateFlow<String?>(null)
@@ -72,10 +84,11 @@ class MinamoViewModel(
       wishRepo.wishes,
       wishRepo.drafts,
       settingsRepo.settings,
-      _spotlightIndex,
+      spotlightTicker,
       combine(_importState, _message, _undoDeletedWishId) { a, b, c -> Triple(a, b, c) },
     ) { wishes, drafts, settings, spotlightIdx, extras ->
       MinamoUiState(
+        isLoaded = true,
         wishes = wishes,
         drafts = drafts,
         settings = settings,
@@ -90,13 +103,13 @@ class MinamoViewModel(
       initialValue = MinamoUiState(),
     )
 
-  init {
-    // 約5.2秒ごとにホームの猫吹き出しを切り替える
+  // uiState は画面表示中しか更新されないため、処理の中では保存済みの設定を直接読む
+  private suspend fun currentSettings(): AppSettings = settingsRepo.settings.first()
+
+  /** 予約を DB に合わせ直す（強制停止・通知の許可変更・取りこぼしからの復旧） */
+  fun syncReminders() {
     viewModelScope.launch {
-      while (true) {
-        delay(5_200L)
-        _spotlightIndex.value = _spotlightIndex.value + 1
-      }
+      alarmScheduler.rescheduleAll(wishRepo.listScheduled(), currentSettings().remindersEnabled)
     }
   }
 
@@ -112,12 +125,10 @@ class MinamoViewModel(
   fun importScreenshots(uris: List<Uri>, sharedText: String? = null) {
     if (uris.isEmpty()) return
     val limited = uris.take(MAX_IMPORT_COUNT)
-    val sharedUrl = sanitizeHttpUrl(
-      sharedText?.let { Regex("https?://\\S+").find(it)?.value },
-    )
+    val sharedUrl = extractHttpUrl(sharedText)
     viewModelScope.launch {
       _importState.value = ImportState.Analyzing(current = 0, total = limited.size)
-      val lifestyle = uiState.value.settings.lifestyle
+      val lifestyle = currentSettings().lifestyle
       var successCount = 0
 
       limited.forEachIndexed { index, uri ->
@@ -152,10 +163,10 @@ class MinamoViewModel(
     reminderReason: String? = null,
     onSaved: (Wish) -> Unit = {},
   ) {
-    val trimmed = rawText.trim()
+    val trimmed = rawText.trim().take(MAX_QUICK_TEXT_LENGTH)
     if (trimmed.isEmpty()) return
     viewModelScope.launch {
-      val lifestyle = uiState.value.settings.lifestyle
+      val lifestyle = currentSettings().lifestyle
       val parsed = ocrAnalyzer.parseOcrTextToWish(
         ocrText = trimmed,
         imagePath = null,
@@ -168,7 +179,7 @@ class MinamoViewModel(
         editedFields = setOf(EditableField.NAME),
       )
       wishRepo.save(parsed)
-      if (uiState.value.settings.remindersEnabled) {
+      if (currentSettings().remindersEnabled) {
         alarmScheduler.schedule(parsed)
       }
       _message.value = "「${parsed.name}」を追加しました。"
@@ -179,15 +190,15 @@ class MinamoViewModel(
   /** 下書きを一括で欲しいものリストへ確定保存し、アラームを予約する */
   fun commitDrafts(onComplete: () -> Unit = {}) {
     viewModelScope.launch {
-      val currentCount = uiState.value.wishes.size
-      val draftList = uiState.value.drafts
+      val currentCount = wishRepo.wishes.first().size
+      val draftList = wishRepo.drafts.first()
       if (draftList.isEmpty()) return@launch
 
       val beforeLv = RoomLevel.levelFor(currentCount)
       val afterLv = RoomLevel.levelFor(currentCount + draftList.size)
 
       wishRepo.commitDrafts()
-      val enabled = uiState.value.settings.remindersEnabled
+      val enabled = currentSettings().remindersEnabled
       draftList.forEach { draft ->
         val committed = draft.copy(isDraft = false)
         if (enabled) alarmScheduler.schedule(committed)
@@ -232,7 +243,7 @@ class MinamoViewModel(
       )
       wishRepo.save(finalWish)
       if (!finalWish.isDraft) {
-        if (uiState.value.settings.remindersEnabled && finalWish.isActive) {
+        if (currentSettings().remindersEnabled && finalWish.isActive) {
           alarmScheduler.schedule(finalWish)
         } else {
           alarmScheduler.cancel(finalWish.id)
@@ -246,7 +257,7 @@ class MinamoViewModel(
   /** ジャッジ画面での選択（欲しい！＝再予約 / 買った！ / もういらない） */
   fun decideWish(wish: Wish, choice: WishStatus) {
     viewModelScope.launch {
-      val lifestyle = uiState.value.settings.lifestyle
+      val lifestyle = currentSettings().lifestyle
       val nextRemind = if (choice == WishStatus.WANTED || choice == WishStatus.HOLD) {
         ReminderSchedulerLogic.nextRemindAfterDecision(
           choice = wish.repeat,
@@ -262,7 +273,8 @@ class MinamoViewModel(
         updatedAt = System.currentTimeMillis(),
       )
       wishRepo.save(updated)
-      if (uiState.value.settings.remindersEnabled && updated.isActive) {
+      alarmScheduler.dismissNotification(updated.id)
+      if (currentSettings().remindersEnabled && updated.isActive) {
         alarmScheduler.schedule(updated)
       } else {
         alarmScheduler.cancel(updated.id)
@@ -280,6 +292,7 @@ class MinamoViewModel(
     viewModelScope.launch {
       wishRepo.deleteLogical(wish.id)
       alarmScheduler.cancel(wish.id)
+      alarmScheduler.dismissNotification(wish.id)
       _undoDeletedWishId.value = wish.id
       _message.value = "「${wish.name}」を削除しました。"
     }
@@ -290,7 +303,7 @@ class MinamoViewModel(
     viewModelScope.launch {
       wishRepo.restore(id)
       val restored = wishRepo.getById(id)
-      if (restored != null && uiState.value.settings.remindersEnabled && restored.isActive) {
+      if (restored != null && currentSettings().remindersEnabled && restored.isActive) {
         alarmScheduler.schedule(restored)
       }
       _undoDeletedWishId.value = null
@@ -347,7 +360,9 @@ class MinamoViewModel(
     viewModelScope.launch {
       val scheduled = wishRepo.listScheduled()
       scheduled.forEach { alarmScheduler.cancel(it.id) }
+      alarmScheduler.dismissAllNotifications()
       wishRepo.deleteAllData()
+      settingsRepo.clearAll()
       _undoDeletedWishId.value = null
       _message.value = "すべてのデータを削除しました。"
     }
@@ -357,6 +372,7 @@ class MinamoViewModel(
 
   companion object {
     private const val MAX_IMPORT_COUNT = 20
+    private const val MAX_QUICK_TEXT_LENGTH = 2_000
 
     fun factory(container: AppContainer): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {

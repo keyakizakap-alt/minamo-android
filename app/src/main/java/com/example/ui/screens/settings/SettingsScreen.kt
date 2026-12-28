@@ -1,6 +1,7 @@
 package com.example.ui.screens.settings
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -47,7 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.R
 import com.example.ui.MinamoUiState
 import com.example.ui.components.PageHeader
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +64,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(
   uiState: MinamoUiState,
-  canScheduleExactAlarms: Boolean,
+  canScheduleExactAlarms: () -> Boolean,
   onGoDiagnosis: () -> Unit,
   onSetRemindersEnabled: (Boolean) -> Unit,
   onSetHidePrices: (Boolean) -> Unit,
@@ -70,11 +77,25 @@ fun SettingsScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var confirmDeleteAll by remember { mutableStateOf(false) }
+  var privacyOpen by remember { mutableStateOf(false) }
+  var exportMessage by remember { mutableStateOf<String?>(null) }
+
+  // OS の設定画面から戻ったときに、許可の状態を読み直す
+  var exactAlarmAllowed by remember { mutableStateOf(canScheduleExactAlarms()) }
+  var notificationsAllowed by remember {
+    mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+  }
+  LifecycleResumeEffect(Unit) {
+    exactAlarmAllowed = canScheduleExactAlarms()
+    notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    onPauseOrDispose { }
+  }
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
   ) { granted ->
-    onSetRemindersEnabled(granted)
+    notificationsAllowed = granted
+    onSetRemindersEnabled(true)
   }
 
   val exportLauncher = rememberLauncherForActivityResult(
@@ -82,12 +103,14 @@ fun SettingsScreen(
   ) { uri: Uri? ->
     if (uri != null) {
       scope.launch {
-        val json = onExportJson()
-        withContext(Dispatchers.IO) {
-          context.contentResolver.openOutputStream(uri)?.use { out ->
-            out.write(json.toByteArray(Charsets.UTF_8))
+        val succeeded = runCatching {
+          val json = onExportJson()
+          withContext(Dispatchers.IO) {
+            val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("no output stream")
+            stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
           }
-        }
+        }.isSuccess
+        exportMessage = if (succeeded) "書き出しました。" else "書き出せませんでした。別の保存先をお試しください。"
       }
     }
   }
@@ -103,7 +126,7 @@ fun SettingsScreen(
       PageHeader(
         eyebrow = "JUST THE WAY YOU LIKE",
         title = "わたしに合う、使い方。",
-        subtitle = "通知・プライバシー・データ管理（すべて端末内で完結）。",
+        subtitle = "通知・プライバシー・データの管理。",
       )
     }
 
@@ -134,7 +157,7 @@ fun SettingsScreen(
       SettingsPanel(title = "お知らせ・アラーム", icon = Icons.Outlined.Notifications) {
         ToggleRow(
           title = "リマインド通知",
-          description = "ロック画面では商品名を伏せて通知（VISIBILITY_PRIVATE）。",
+          description = "ロック画面では商品名を伏せてお知らせします。",
           checked = uiState.settings.remindersEnabled,
           onCheckedChange = { enabled ->
             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -146,11 +169,28 @@ fun SettingsScreen(
           tag = "settings_reminders_switch",
         )
 
+        if (uiState.settings.remindersEnabled && !notificationsAllowed) {
+          Row(
+            modifier = Modifier.fillMaxWidth().testTag("settings_notification_blocked"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "端末側で通知がオフになっているため、お知らせが届きません。",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { runCatching { context.startActivity(notificationSettingsIntent(context)) } }) {
+              Text("設定を開く")
+            }
+          }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            color = if (canScheduleExactAlarms) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+            color = if (exactAlarmAllowed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
           ) {
             Row(
               modifier = Modifier.padding(12.dp),
@@ -160,19 +200,22 @@ fun SettingsScreen(
               Icon(Icons.Outlined.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = if (canScheduleExactAlarms) "正確なアラーム：許可済み" else "正確なアラーム：未許可（10分幅で代替中）",
+                  text = if (exactAlarmAllowed) "時刻ちょうどのお知らせ：オン" else "お知らせは最大10分ほど遅れます",
                   style = MaterialTheme.typography.labelLarge,
                 )
                 Text(
-                  text = "再起動・時刻変更・権限変更の5イベントで自動再予約します。",
+                  text = "「アラームとリマインダー」を許可すると、時刻ちょうどに届きます。",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
-              if (!canScheduleExactAlarms) {
+              if (!exactAlarmAllowed) {
                 TextButton(
                   onClick = {
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                    val intent = Intent(
+                      Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                      Uri.fromParts("package", context.packageName, null),
+                    )
                     runCatching { context.startActivity(intent) }
                   },
                 ) {
@@ -189,7 +232,7 @@ fun SettingsScreen(
     item {
       SettingsPanel(title = "プライバシーと表示", icon = Icons.Outlined.Security) {
         ToggleRow(
-          title = "アプリ履歴を隠す（FLAG_SECURE）",
+          title = "アプリ履歴を隠す",
           description = "アプリ切替画面でのプレビュー表示とスクショを防止します。",
           checked = uiState.settings.screenLockPrivacy,
           onCheckedChange = onSetScreenLockPrivacy,
@@ -214,11 +257,17 @@ fun SettingsScreen(
           ) {
             Icon(Icons.Outlined.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             Text(
-              text = "MVP は端末内完結（Room + ML Kit 日本語OCR）。画像や欲しいもの一覧は外部サーバーへ送信されません。",
+              text = "画像と欲しいもの一覧は、開発者のサーバーには送りません。文字読み取り機能（Google ML Kit）は、端末の機種や動作状況などの診断情報を Google に送ります。",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
+        }
+        TextButton(
+          onClick = { privacyOpen = true },
+          modifier = Modifier.testTag("settings_privacy_policy_button"),
+        ) {
+          Text("プライバシーポリシー")
         }
       }
     }
@@ -227,7 +276,7 @@ fun SettingsScreen(
     item {
       SettingsPanel(title = "データ管理", icon = Icons.Outlined.Download) {
         Text(
-          text = "保存済み：${uiState.wishes.size}こ（主キー UUID・論理削除対応）",
+          text = "保存済み：${uiState.wishes.size}こ",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -243,7 +292,7 @@ fun SettingsScreen(
           ) {
             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("JSON書出")
+            Text("書き出し")
           }
           OutlinedButton(
             onClick = onRunImageGc,
@@ -256,6 +305,7 @@ fun SettingsScreen(
             Text("画像掃除")
           }
         }
+        exportMessage?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
         TextButton(
           onClick = { confirmDeleteAll = true },
           modifier = Modifier.testTag("settings_delete_all_button"),
@@ -268,11 +318,15 @@ fun SettingsScreen(
     }
   }
 
+  if (privacyOpen) {
+    PrivacyPolicyDialog(onDismiss = { privacyOpen = false })
+  }
+
   if (confirmDeleteAll) {
     AlertDialog(
       onDismissRequest = { confirmDeleteAll = false },
       title = { Text("すべてのデータを削除しますか？") },
-      text = { Text("保存されている欲しいもの・画像・予約中のアラームが端末から完全に消えます。") },
+      text = { Text("保存した欲しいもの・画像・予約中のお知らせ・生活スタイルの回答がすべて消えます。元には戻せません。") },
       confirmButton = {
         TextButton(
           onClick = {
@@ -290,6 +344,33 @@ fun SettingsScreen(
       },
     )
   }
+}
+
+private fun notificationSettingsIntent(context: Context): Intent =
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+  } else {
+    Intent(
+      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.fromParts("package", context.packageName, null),
+    )
+  }
+
+@Composable
+private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("プライバシーポリシー") },
+    text = {
+      Text(
+        text = stringResource(R.string.privacy_policy_body),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+      )
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+  )
 }
 
 @Composable

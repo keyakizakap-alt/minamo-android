@@ -41,8 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,11 +84,11 @@ fun ImportScreen(
     if (uri != null) onPickImages(listOf(uri))
   }
 
-  var quickText by remember { mutableStateOf("") }
+  var quickText by rememberSaveable { mutableStateOf("") }
   val quickChoices = remember(uiState.settings.lifestyle) {
     ReminderSchedulerLogic.buildQuickChoices(uiState.settings.lifestyle)
   }
-  var selectedChoiceIndex by remember { mutableStateOf(0) }
+  var selectedChoiceIndex by rememberSaveable { mutableIntStateOf(0) }
 
   val currentStep = if (uiState.drafts.isNotEmpty()) 2 else 1
   val isAnalyzing = uiState.importState is ImportState.Analyzing
@@ -111,7 +113,7 @@ fun ImportScreen(
         PageHeader(
           eyebrow = "COLLECT YOUR WISHES",
           title = "スクショを、ひとまとめに。",
-          subtitle = "写真権限なしで安全に選択・端末内OCR解析。",
+          subtitle = "選んだ写真だけを、端末の中で読み取ります。",
           modifier = Modifier.weight(1f),
         )
       }
@@ -167,7 +169,7 @@ fun ImportScreen(
                   color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                  text = "${state.current} / ${state.total} 枚（端末内 OCR・通信なし）",
+                  text = "${state.current} / ${state.total} 枚（画像は端末の外に送りません）",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -182,6 +184,19 @@ fun ImportScreen(
             )
           }
         }
+      }
+    }
+
+    // 読み取り失敗の案内
+    val importError = uiState.importState as? ImportState.Error
+    if (importError != null) {
+      item {
+        Text(
+          text = importError.message,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.error,
+          modifier = Modifier.testTag("import_error_text"),
+        )
       }
     }
 
@@ -269,7 +284,7 @@ fun ImportScreen(
               modifier = Modifier.size(13.dp),
             )
             Text(
-              text = "端末内だけで解析・長辺1600pxに縮小保存",
+              text = "画像は端末の中だけで読み取り、縮小して保存します",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -406,7 +421,7 @@ fun ImportScreen(
           }
           OutlinedTextField(
             value = quickText,
-            onValueChange = { quickText = it },
+            onValueChange = { quickText = it.take(2_000) },
             placeholder = { Text("例：新作リップ ¥3,850 期間限定 12/31まで") },
             minLines = 2,
             maxLines = 4,

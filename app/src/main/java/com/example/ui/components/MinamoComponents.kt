@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -92,10 +93,11 @@ fun WishImage(
       modifier = modifier,
     )
   } else {
-    Box(
+    BoxWithConstraints(
       modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
       contentAlignment = Alignment.Center,
     ) {
+      val hasRoomForLabel = maxHeight >= 72.dp && maxWidth >= 72.dp
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(
           imageVector = Icons.Outlined.HideImage,
@@ -103,12 +105,14 @@ fun WishImage(
           tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
           modifier = Modifier.size(28.dp),
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = "画像なし",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-        )
+        if (hasRoomForLabel) {
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = "画像なし",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+          )
+        }
       }
     }
   }

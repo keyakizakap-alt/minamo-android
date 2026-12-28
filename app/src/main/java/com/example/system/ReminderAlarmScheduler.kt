@@ -4,7 +4,10 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import com.example.domain.logic.ReminderSchedulerLogic
 import com.example.domain.model.Wish
 
 /**
@@ -24,12 +27,21 @@ class ReminderAlarmScheduler(private val context: Context) {
     }
   }
 
+  /** 次に鳴らすべき時刻で予約する。鳴らす必要がなければ、残っている予約を消す。 */
   fun schedule(wish: Wish) {
-    val triggerAt = wish.remindAt ?: return
-    if (!wish.isActive || triggerAt <= System.currentTimeMillis()) return
+    val triggerAt = ReminderSchedulerLogic.nextAlarmAt(wish, System.currentTimeMillis())
+    if (triggerAt == null) {
+      cancel(wish.id)
+      return
+    }
 
     val manager = alarmManager ?: return
-    val pendingIntent = buildPendingIntent(wish.id, wish.name)
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      0,
+      reminderIntent(wish.id),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     try {
       if (canScheduleExact()) {
@@ -43,45 +55,46 @@ class ReminderAlarmScheduler(private val context: Context) {
   }
 
   fun cancel(wishId: String) {
-    val manager = alarmManager ?: return
-    val intent = Intent(context, ReminderReceiver::class.java)
     val pendingIntent = PendingIntent.getBroadcast(
       context,
-      wishId.hashCode(),
-      intent,
+      0,
+      reminderIntent(wishId),
       PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-    )
-    if (pendingIntent != null) {
-      manager.cancel(pendingIntent)
-      pendingIntent.cancel()
-    }
+    ) ?: return
+    alarmManager?.cancel(pendingIntent)
+    pendingIntent.cancel()
+  }
+
+  /** 表示中の通知を消す（アプリ内で判断・削除したとき） */
+  fun dismissNotification(wishId: String) {
+    NotificationManagerCompat.from(context).cancel(wishId, ReminderReceiver.NOTIFICATION_ID)
+  }
+
+  fun dismissAllNotifications() {
+    NotificationManagerCompat.from(context).cancelAll()
   }
 
   fun rescheduleAll(wishes: List<Wish>, enabled: Boolean) {
     for (wish in wishes) {
-      if (enabled && wish.isActive && wish.remindAt != null) {
-        schedule(wish)
-      } else {
-        cancel(wish.id)
-      }
+      if (enabled) schedule(wish) else cancel(wish.id)
     }
   }
 
-  private fun buildPendingIntent(wishId: String, wishName: String): PendingIntent {
-    val intent = Intent(context, ReminderReceiver::class.java).apply {
+  /**
+   * 予約と解除で必ず同じ Intent を使う。
+   * PendingIntent の同一性は action と data で決まり extras は見られないため、
+   * ID は data に入れて商品ごとに区別する（hashCode の衝突も起きない）。
+   */
+  private fun reminderIntent(wishId: String): Intent =
+    Intent(context, ReminderReceiver::class.java).apply {
       action = ReminderReceiver.ACTION_SHOW_REMINDER
+      data = wishUri(wishId)
       putExtra(ReminderReceiver.EXTRA_WISH_ID, wishId)
-      putExtra(ReminderReceiver.EXTRA_WISH_NAME, wishName)
     }
-    return PendingIntent.getBroadcast(
-      context,
-      wishId.hashCode(),
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
-  }
 
   companion object {
     private const val WINDOW_LENGTH_MS = 10 * 60 * 1000L // 10分幅の代替ウィンドウ
+
+    fun wishUri(wishId: String): Uri = Uri.fromParts("minamo-wish", wishId, null)
   }
 }

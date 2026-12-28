@@ -18,5 +18,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
 
   suspend fun markHelpSeen() = dataStore.markHelpSeen()
 
+  suspend fun clearAll() = dataStore.clearAll()
+
   suspend fun saveLifestyle(profile: LifestyleProfile) = dataStore.saveLifestyle(profile)
 }

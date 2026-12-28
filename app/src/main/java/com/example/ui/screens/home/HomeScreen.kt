@@ -242,7 +242,7 @@ fun HomeScreen(
       item {
         EmptyCatState(
           title = "まだ何も登録されていません",
-          description = "気になる商品のスクショを追加すると、端末内 OCR で商品名や価格を自動で整理します。",
+          description = "気になる商品のスクショを追加すると、商品名や価格を自動で整理します。",
           action = {
             Button(
               onClick = onGoImport,

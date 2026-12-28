@@ -63,6 +63,8 @@ data class Wish(
   val updatedAt: Long = System.currentTimeMillis(),
   val deletedAt: Long? = null,
   val remindAt: Long? = null,
+  /** 最後にリマインド通知を出した時刻（二重通知と通知漏れを防ぐ） */
+  val notifiedAt: Long? = null,
   val reminderReason: String? = null,
   val limitedUntil: Long? = null,
   val limitedKind: LimitedKind? = null,
@@ -78,10 +80,19 @@ data class Wish(
     get() = isActive && remindAt != null && remindAt <= System.currentTimeMillis()
 }
 
+private const val MAX_URL_LENGTH = 2_048
+
+// \w は Android では日本語にも一致し、URL直後の文章まで取り込むため ASCII を明示する
+private val HTTP_URL_REGEX = Regex("https?://[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]+", RegexOption.IGNORE_CASE)
+
+/** 文章の中から最初の http / https URL を取り出す */
+fun extractHttpUrl(text: String?): String? = sanitizeHttpUrl(text?.let { HTTP_URL_REGEX.find(it)?.value })
+
 /** URLが http / https のみか安全にチェック */
 fun sanitizeHttpUrl(raw: String?): String? {
   val trimmed = raw?.trim().orEmpty()
-  if (trimmed.isEmpty()) return null
+  if (trimmed.isEmpty() || trimmed.length > MAX_URL_LENGTH) return null
+  if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
   return if (trimmed.startsWith("https://", ignoreCase = true) ||
     trimmed.startsWith("http://", ignoreCase = true)
   ) {

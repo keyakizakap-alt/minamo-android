@@ -54,7 +54,7 @@ private val guideItems = listOf(
     icon = Icons.Outlined.AddPhotoAlternate,
     steps = listOf(
       "下の「追加」からスクショを選ぶか、他アプリの共有メニューから minamo へ送ります。",
-      "端末内 OCR で商品名・価格・期限候補をオフラインで読み取り、確認してから保存します。",
+      "端末の中で商品名・価格・期限の候補を読み取り、確認してから保存します。",
     ),
   ),
   GuideItem(
@@ -77,7 +77,7 @@ private val guideItems = listOf(
     title = "設定とプライバシー",
     icon = Icons.Outlined.Settings,
     steps = listOf(
-      "画像とデータは端末内（Room + 専用フォルダ）にだけ保存されます。",
+      "画像と読み取った文字は端末の中に保存され、開発者に送られることはありません。",
       "「5つの質問を見直す」で給料日や通知時刻を変えると、リマインド候補も更新されます。",
     ),
   ),

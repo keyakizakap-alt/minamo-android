@@ -50,10 +50,16 @@ object GenreClassifier {
     ),
   )
 
+  /** キーワードを偶然含むが、ジャンルとは関係のない語（ブラック⊃ラック、日本⊃本 など） */
+  private val neutralWords = listOf("ブラック", "日本", "本体", "本日", "本店", "本物", "基本", "ペンダント")
+
   fun classify(text: String): String {
-    val lower = text.lowercase()
-    return keywordMap.firstOrNull { (_, words) ->
-      words.any { word -> lower.contains(word.lowercase()) }
-    }?.first ?: "その他"
+    val target = neutralWords.fold(text.lowercase()) { acc, word -> acc.replace(word, " ") }
+    // 「充電器」が「器」（暮らし）に負けないよう、一致した語の長さの合計で比べる
+    val scores = keywordMap.map { (genre, words) ->
+      genre to words.filter { target.contains(it.lowercase()) }.sumOf { it.length }
+    }
+    val best = scores.maxBy { it.second }
+    return if (best.second > 0) best.first else "その他"
   }
 }

@@ -21,6 +21,7 @@ class ImageGcWorker(
     val app = applicationContext as? MinamoApp ?: return Result.failure()
     return runCatching {
       app.container.wishRepository.runImageGc()
+      app.container.wishRepository.purgeDeleted()
       Result.success()
     }.getOrElse { Result.retry() }
   }

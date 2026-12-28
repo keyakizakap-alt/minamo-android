@@ -71,6 +71,8 @@ class WishRepository(
     return merged
   }
 
+  suspend fun markNotified(id: String, notifiedAt: Long) = wishDao.markNotified(id, notifiedAt)
+
   /** 論理削除（「元に戻す」と将来の同期に備えて物理削除はすぐにはしない） */
   suspend fun deleteLogical(id: String) {
     wishDao.logicalDelete(id, System.currentTimeMillis())
@@ -79,6 +81,10 @@ class WishRepository(
   suspend fun restore(id: String) {
     wishDao.restore(id, System.currentTimeMillis())
   }
+
+  /** 削除から30日たった項目を完全に消す */
+  suspend fun purgeDeleted(nowMillis: Long = System.currentTimeMillis()): Int =
+    wishDao.purgeDeleted(nowMillis - 30 * DAY_MS)
 
   /** 全データ削除（DB + 画像ファイル） */
   suspend fun deleteAllData() {

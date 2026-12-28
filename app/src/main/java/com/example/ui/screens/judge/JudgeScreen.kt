@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,10 +63,8 @@ import com.example.ui.components.EmptyCatState
 import com.example.ui.components.PageHeader
 import com.example.ui.components.PriceText
 import com.example.ui.components.WishImage
-import com.example.ui.theme.BoughtBlue
-import com.example.ui.theme.BoughtBlueContainer
-import com.example.ui.theme.DiscardRed
-import com.example.ui.theme.DiscardRedContainer
+import com.example.ui.theme.bought
+import com.example.ui.theme.boughtContainer
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -194,7 +192,7 @@ fun JudgeScreen(
               modifier = Modifier.testTag("judge_help_button"),
             ) {
               Icon(
-                imageVector = Icons.Outlined.HelpOutline,
+                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                 contentDescription = "スワイプの使い方",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -202,8 +200,8 @@ fun JudgeScreen(
             FilledTonalIconButton(
               onClick = { onDecide(activeItem, WishStatus.UNNEEDED) },
               colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = DiscardRedContainer,
-                contentColor = DiscardRed,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
               ),
               modifier = Modifier.testTag("judge_discard_button"),
             ) {
@@ -235,8 +233,8 @@ fun JudgeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f),
               ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = BoughtBlue, modifier = Modifier.size(16.dp))
-                Text("買った！", style = MaterialTheme.typography.labelLarge, color = BoughtBlue)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.bought, modifier = Modifier.size(16.dp))
+                Text("買った！", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.bought)
                 Text("  /  ", color = MaterialTheme.colorScheme.outline)
                 Text("欲しい！", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -335,13 +333,13 @@ fun JudgeScreen(
                         .rotate(12f)
                         .alpha(boughtAlpha),
                       shape = RoundedCornerShape(10.dp),
-                      color = BoughtBlueContainer.copy(alpha = 0.95f),
-                      border = BorderStroke(2.dp, BoughtBlue),
+                      color = MaterialTheme.colorScheme.boughtContainer.copy(alpha = 0.95f),
+                      border = BorderStroke(2.dp, MaterialTheme.colorScheme.bought),
                     ) {
                       Text(
                         text = "買った！",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = BoughtBlue,
+                        color = MaterialTheme.colorScheme.bought,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                       )
                     }
@@ -406,7 +404,7 @@ fun JudgeScreen(
                     .matchParentSize()
                     .background(
                       if (dx > 0) MaterialTheme.colorScheme.primary.copy(alpha = (likeAlpha * 0.12f))
-                      else BoughtBlue.copy(alpha = (boughtAlpha * 0.12f)),
+                      else MaterialTheme.colorScheme.bought.copy(alpha = (boughtAlpha * 0.12f)),
                     ),
                 )
               }
@@ -432,14 +430,14 @@ fun JudgeScreen(
                 .clip(CircleShape)
                 .testTag("judge_bought_button"),
               colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = BoughtBlueContainer,
-                contentColor = BoughtBlue,
+                containerColor = MaterialTheme.colorScheme.boughtContainer,
+                contentColor = MaterialTheme.colorScheme.bought,
               ),
             ) {
               Icon(Icons.Outlined.Check, contentDescription = "買った", modifier = Modifier.size(28.dp))
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text("買った！", style = MaterialTheme.typography.labelLarge, color = BoughtBlue)
+            Text("買った！", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.bought)
           }
 
           Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -1,22 +1,39 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# minamo
 
-# Run and deploy your AI Studio app
+スクリーンショットから「欲しいもの」を整理し、見直す時期を知らせる Android アプリです。
+サーバー・ログイン・課金・広告はなく、データは端末の中に保存します。
 
-This contains everything you need to run your app locally.
+## 開発
 
-View your app in AI Studio: https://ai.studio/apps/e8f6d1b3-e701-4f09-b817-f686c62a8820
+必要なもの：Android Studio、Android SDK 37。API キーは不要です。
 
-## Run Locally
+`debug.keystore` がない場合は、プロジェクト直下に作ります。
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+```bash
+keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug" -keyalg RSA -validity 10000
+```
 
+テストと Lint（`app/build/screenshots` に主要画面の画像も出力されます）：
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+```bash
+./gradlew testDebugUnitTest lintRelease
+```
+
+公開用ファイル（AAB）の作成は [docs/release/checklist.md](docs/release/checklist.md) を参照してください。
+
+## 構成（`app/src/main/java/com/example`）
+
+| 場所 | 役割 |
+|---|---|
+| `domain/` | 画面や OS に依存しないモデルと計算（次に通知する時刻、ジャンル分類、URL 検証） |
+| `data/` | 保存（Room、DataStore、画像ファイル）と文字の読み取り（ML Kit） |
+| `system/` | OS との接点（アラーム、通知、外部アプリからの Intent の検証、定期清掃） |
+| `ui/` | Compose の画面と `MinamoViewModel` |
+
+## 変更するときの注意
+
+- DB の項目を変えたら `AppDatabase` の `version` を上げ、`MIGRATIONS` とテストを追加する。`app/schemas/` もコミットする。
+- 通知時刻の判断は `ReminderSchedulerLogic.nextAlarmAt` に集約している。別の場所で計算しない。
+- `MainActivity` は他のアプリから呼び出せる。受け取る値は必ず `parseIncomingRequest` を通す。
+- 通信や外部 SDK を追加したら、アプリ内のプライバシーポリシー（`strings.xml`）、`docs/release/` の文書、Play Console の申告も更新する。
+- `*.jks` / `*.keystore` / パスワードはコミットしない。

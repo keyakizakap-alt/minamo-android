@@ -18,7 +18,9 @@ class AppContainer(context: Context) {
   private val appContext = context.applicationContext
 
   private val database: AppDatabase by lazy {
-    Room.databaseBuilder(appContext, AppDatabase::class.java, "minamo.db").build()
+    Room.databaseBuilder(appContext, AppDatabase::class.java, "minamo.db")
+      .addMigrations(*AppDatabase.MIGRATIONS)
+      .build()
   }
 
   val imageStorage: ImageStorage by lazy { ImageStorage(appContext) }

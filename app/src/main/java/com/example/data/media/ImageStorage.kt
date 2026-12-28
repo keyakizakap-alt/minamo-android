@@ -55,7 +55,9 @@ class ImageStorage(private val context: Context) {
   suspend fun deleteFile(path: String?) =
     withContext(Dispatchers.IO) {
       if (!path.isNullOrBlank()) {
-        runCatching { File(path).delete() }
+        val file = File(path)
+        // 保存先フォルダの外は決して消さない
+        if (file.canonicalFile.parentFile == dir.canonicalFile) runCatching { file.delete() }
       }
     }
 
@@ -65,7 +67,9 @@ class ImageStorage(private val context: Context) {
       var removed = 0
       val files = dir.listFiles().orEmpty()
       for (file in files) {
-        if (file.absolutePath !in referencedPaths) {
+        // 取り込み中（DB保存前）の画像を消さないよう、新しいファイルは対象外にする
+        val isOld = file.lastModified() < System.currentTimeMillis() - ORPHAN_GRACE_MS
+        if (isOld && file.absolutePath !in referencedPaths) {
           if (file.delete()) removed++
         }
       }
@@ -98,5 +102,6 @@ class ImageStorage(private val context: Context) {
   companion object {
     private const val MAX_DIMENSION_PX = 1600
     private const val JPEG_QUALITY = 85
+    private const val ORPHAN_GRACE_MS = 60 * 60 * 1000L
   }
 }

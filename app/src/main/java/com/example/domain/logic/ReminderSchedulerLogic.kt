@@ -5,6 +5,7 @@ import com.example.domain.model.LimitedKind
 import com.example.domain.model.RepeatCycle
 import com.example.domain.model.Wish
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.ceil
 
 /** 「いつ思い出す？」3択候補 */
@@ -21,6 +22,7 @@ data class ReminderChoice(
  */
 object ReminderSchedulerLogic {
   private const val DAY_MS = 86_400_000L
+  private const val HOUR_MS = 3_600_000L
 
   fun buildQuickChoices(
     lifestyle: LifestyleProfile,
@@ -31,18 +33,22 @@ object ReminderSchedulerLogic {
     val choices = mutableListOf<ReminderChoice>()
 
     // 1. 期限があるなら3日前（過ぎていれば翌日）
-    val firstMillis = if (limitedUntil != null && limitedUntil > nowMillis + DAY_MS) {
-      val threeDaysBefore = atHour(limitedUntil - 3 * DAY_MS, hour)
-      if (threeDaysBefore > nowMillis) threeDaysBefore else nextDayAt(nowMillis, 1, hour)
-    } else {
-      nextDayAt(nowMillis, 3, hour)
+    val hasUpcomingLimit = limitedUntil != null && limitedUntil > nowMillis
+    val threeDaysBefore = limitedUntil?.let { atHour(it - 3 * DAY_MS, hour) }
+    val tomorrow = nextDayAt(nowMillis, 1, hour)
+    val (firstMillis, firstLabel) = when {
+      limitedUntil == null || !hasUpcomingLimit -> nextDayAt(nowMillis, 3, hour) to "3日後に見直す"
+      threeDaysBefore != null && threeDaysBefore > nowMillis -> threeDaysBefore to "期限の3日前"
+      tomorrow < limitedUntil -> tomorrow to "明日（期限前）"
+      // 期限が今日・明日に迫っている：期限を過ぎてから知らせない
+      else -> minOf(nowMillis + HOUR_MS, limitedUntil) to "1時間後（期限間近）"
     }
     choices += ReminderChoice(
       id = "soon",
-      label = if (limitedUntil != null) "期限の3日前" else "3日後に見直す",
+      label = firstLabel,
       subLabel = formatShortDate(firstMillis),
       remindAtMillis = firstMillis,
-      reason = if (limitedUntil != null) "終わる前に、もう一度チェックできます。" else "少し時間をおいて、まだ欲しいか確かめます。",
+      reason = if (hasUpcomingLimit) "終わる前に、もう一度チェックできます。" else "少し時間をおいて、まだ欲しいか確かめます。",
     )
 
     // 2. 次の給料日（+1日か当日）
@@ -81,6 +87,52 @@ object ReminderSchedulerLogic {
       RepeatCycle.WEEKLY -> nextDayAt(nowMillis, 7, hour)
       RepeatCycle.MONTHLY -> addMonths(nowMillis, 1, hour)
       RepeatCycle.NONE -> nextDayAt(nowMillis, 3, hour)
+    }
+  }
+
+  /**
+   * 次にアラームを鳴らす時刻。鳴らす必要がなければ null。
+   * 予定を過ぎていて未通知なら「今すぐ」、通知済みで繰り返し設定があれば次の回を返す。
+   */
+  fun nextAlarmAt(wish: Wish, nowMillis: Long): Long? {
+    val remindAt = wish.remindAt ?: return null
+    if (!wish.isActive) return null
+    if (remindAt > nowMillis) return remindAt
+    val expected = nextExpectedNotification(wish, remindAt) ?: return null
+    return if (expected > nowMillis) expected else nowMillis
+  }
+
+  /** いま通知してよいか（古いアラームや二重通知を弾く） */
+  fun isNotificationDue(wish: Wish, nowMillis: Long): Boolean {
+    val remindAt = wish.remindAt ?: return false
+    if (!wish.isActive) return false
+    val expected = nextExpectedNotification(wish, remindAt) ?: return false
+    return expected <= nowMillis
+  }
+
+  private fun nextExpectedNotification(wish: Wish, remindAt: Long): Long? {
+    val notifiedAt = wish.notifiedAt
+    if (notifiedAt == null || notifiedAt < remindAt) return remindAt
+    return nextOccurrence(remindAt, wish.repeat, notifiedAt)
+  }
+
+  /** 起点 [baseMillis] から繰り返したとき、[afterMillis] より後の最初の時刻 */
+  private fun nextOccurrence(baseMillis: Long, repeat: RepeatCycle, afterMillis: Long): Long? {
+    val (field, amount, approxMs) = when (repeat) {
+      RepeatCycle.NONE -> return null
+      RepeatCycle.DAILY -> Triple(Calendar.DAY_OF_YEAR, 1, DAY_MS)
+      RepeatCycle.WEEKLY -> Triple(Calendar.DAY_OF_YEAR, 7, 7 * DAY_MS)
+      RepeatCycle.MONTHLY -> Triple(Calendar.MONTH, 1, 31 * DAY_MS)
+    }
+    // 夏時間などのずれを見込み、少し手前から数える
+    var step = ((afterMillis - baseMillis) / approxMs - 1).coerceAtLeast(1).toInt()
+    while (true) {
+      val candidate = Calendar.getInstance().apply {
+        timeInMillis = baseMillis
+        add(field, amount * step)
+      }.timeInMillis
+      if (candidate > afterMillis) return candidate
+      step++
     }
   }
 
@@ -138,7 +190,7 @@ object ReminderSchedulerLogic {
     val day = cal.get(Calendar.DAY_OF_MONTH)
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val min = cal.get(Calendar.MINUTE)
-    return String.format("%d/%d %02d:%02d", month, day, hour, min)
+    return String.format(Locale.JAPAN, "%d/%d %02d:%02d", month, day, hour, min)
   }
 
   private fun atHour(baseMillis: Long, hour: Int): Long =

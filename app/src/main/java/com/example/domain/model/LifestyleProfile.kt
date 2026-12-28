@@ -1,5 +1,7 @@
 package com.example.domain.model
 
+import java.io.Serializable
+
 /** 生活スタイル診断（5つの質問）の回答 */
 data class LifestyleProfile(
   val payday: String = "25日",
@@ -8,10 +10,10 @@ data class LifestyleProfile(
   val budgetTiming: String = "給料日のあと",
   val reminderTime: String = "夜（18〜22時）",
   val isCompleted: Boolean = false,
-) {
-  /** 給料日の数値（月末は28として扱う） */
+) : Serializable {
+  /** 給料日の数値（月末は31とし、短い月はその月の末日に丸められる） */
   fun paydayNumber(): Int {
-    if (payday.contains("月末")) return 28
+    if (payday.contains("月末")) return 31
     val digits = Regex("\\d{1,2}").find(payday)?.value?.toIntOrNull()
     return if (digits != null && digits in 1..31) digits else 25
   }

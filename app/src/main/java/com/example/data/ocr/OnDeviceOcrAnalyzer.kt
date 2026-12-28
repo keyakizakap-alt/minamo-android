@@ -8,6 +8,7 @@ import com.example.domain.model.LifestyleProfile
 import com.example.domain.model.LimitedKind
 import com.example.domain.model.Wish
 import com.example.domain.model.WishStatus
+import com.example.domain.model.extractHttpUrl
 import com.example.domain.model.sanitizeHttpUrl
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -60,7 +61,7 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
   ): Wish {
     val lines = ocrText.lines().map { it.trim() }.filter { it.length >= 2 }
     val price = extractPrice(ocrText)
-    val url = sanitizeHttpUrl(sharedUrl) ?: extractUrl(ocrText)
+    val url = sanitizeHttpUrl(sharedUrl) ?: extractHttpUrl(ocrText)
     val limitedKind = detectLimitedKind(ocrText)
     val limitedUntil = extractLimitedDate(ocrText)
     val category = GenreClassifier.classify(ocrText)
@@ -120,11 +121,6 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
     return null
   }
 
-  private fun extractUrl(text: String): String? {
-    val match = Regex("https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+").find(text)
-    return sanitizeHttpUrl(match?.value)
-  }
-
   private fun detectLimitedKind(text: String): LimitedKind? =
     when {
       text.contains("コラボ") || text.contains("受注") -> LimitedKind.COLLAB
@@ -142,6 +138,7 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
 
     val now = Calendar.getInstance()
     val target = Calendar.getInstance().apply {
+      set(Calendar.DAY_OF_MONTH, 1)
       set(Calendar.MONTH, month - 1)
       set(Calendar.DAY_OF_MONTH, day)
       set(Calendar.HOUR_OF_DAY, 23)
@@ -152,6 +149,8 @@ class OnDeviceOcrAnalyzer(private val context: Context) {
     if (target.timeInMillis < now.timeInMillis - 86_400_000L * 30) {
       target.add(Calendar.YEAR, 1)
     }
+    // 2/30 のような存在しない日付は、OCRの読み違いとして無視する
+    if (target.get(Calendar.DAY_OF_MONTH) != day) return null
     return target.timeInMillis
   }
 

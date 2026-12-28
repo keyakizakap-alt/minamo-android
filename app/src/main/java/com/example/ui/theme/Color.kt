@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // minamo ブランドカラー（Webモックの優しいミント×オフホワイト＋水辺ブルー）
 val MintPrimary = Color(0xFF3A8A57)
@@ -38,3 +40,11 @@ val DarkSurfaceVariant = Color(0xFF1E3029)
 val DarkOnBackground = Color(0xFFE0EDE6)
 val DarkOnSurfaceVariant = Color(0xFFA8C0B4)
 val DarkOutline = Color(0xFF354D42)
+val DarkBoughtBlue = Color(0xFF9CC3F0)
+val DarkBoughtBlueContainer = Color(0xFF1D3A5A)
+
+private val ColorScheme.isDark: Boolean get() = background.luminance() < 0.5f
+
+/** 「買った！」の色。ライト／ダークのどちらでも読めるように切り替える */
+val ColorScheme.bought: Color get() = if (isDark) DarkBoughtBlue else BoughtBlue
+val ColorScheme.boughtContainer: Color get() = if (isDark) DarkBoughtBlueContainer else BoughtBlueContainer

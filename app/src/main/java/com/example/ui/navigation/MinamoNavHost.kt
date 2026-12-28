@@ -1,5 +1,10 @@
 package com.example.ui.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +27,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -53,11 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -70,6 +77,7 @@ import com.example.ui.MinamoUiState
 import com.example.ui.MinamoViewModel
 import com.example.ui.components.HelpBottomSheet
 import com.example.ui.screens.detail.DetailScreen
+import com.example.ui.screens.detail.MissingWishScreen
 import com.example.ui.screens.diagnosis.DiagnosisScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.importshot.ImportScreen
@@ -128,6 +136,23 @@ fun MinamoAppScaffold(
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
       launchSingleTop = true
       restoreState = true
+    }
+  }
+
+  // 最初の登録時に、理由が伝わる流れで通知の許可を求める（Android 13+）
+  val context = LocalContext.current
+  val notificationPermissionLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestPermission(),
+  ) { granted -> if (granted) viewModel.syncReminders() }
+
+  fun askNotificationPermissionIfNeeded() {
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      uiState.settings.remindersEnabled &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
   }
 
@@ -202,7 +227,7 @@ fun MinamoAppScaffold(
               modifier = Modifier.testTag("topbar_help_button"),
             ) {
               Icon(
-                imageVector = Icons.Outlined.HelpOutline,
+                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                 contentDescription = "使い方ガイドを開く",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -306,11 +331,16 @@ fun MinamoAppScaffold(
             uiState = uiState,
             onPickImages = { uris -> viewModel.importScreenshots(uris) },
             onAddQuickText = { raw, remindAt, reason ->
-              viewModel.addQuickTextWish(raw, remindAt, reason)
+              viewModel.addQuickTextWish(raw, remindAt, reason) { askNotificationPermissionIfNeeded() }
             },
             onEditDraft = { draft -> navController.navigate(Routes.detail(draft.id)) },
             onRemoveDraft = { id -> viewModel.removeDraft(id) },
-            onCommitDrafts = { viewModel.commitDrafts { navigateTab(Routes.WISHLIST) } },
+            onCommitDrafts = { 
+              viewModel.commitDrafts {
+                navigateTab(Routes.WISHLIST)
+                askNotificationPermissionIfNeeded()
+              }
+            },
           )
         }
 
@@ -327,7 +357,7 @@ fun MinamoAppScaffold(
         composable(Routes.SETTINGS) {
           SettingsScreen(
             uiState = uiState,
-            canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
+            canScheduleExactAlarms = viewModel::canScheduleExactAlarms,
             onGoDiagnosis = { navController.navigate(Routes.DIAGNOSIS) },
             onSetRemindersEnabled = { viewModel.setRemindersEnabled(it) },
             onSetHidePrices = { viewModel.setHidePrices(it) },
@@ -375,6 +405,8 @@ fun MinamoAppScaffold(
                 }
               },
             )
+          } else if (uiState.isLoaded) {
+            MissingWishScreen(onBack = { navController.popBackStack() })
           }
         }
       }

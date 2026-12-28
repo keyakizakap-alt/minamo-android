@@ -1,5 +1,6 @@
 package com.example.ui.screens.wishlist
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +66,7 @@ fun WishlistScreen(
   onGoImport: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var query by remember { mutableStateOf("") }
+  var query by rememberSaveable { mutableStateOf("") }
   var statusFilter by remember { mutableStateOf(StatusFilter.ACTIVE) }
   var selectedGenre by remember { mutableStateOf("すべて") }
   var sortMode by remember { mutableStateOf(SortMode.NEWEST) }
@@ -133,7 +136,7 @@ fun WishlistScreen(
               .testTag("wishlist_sort_button"),
             shape = RoundedCornerShape(14.dp),
           ) {
-            Icon(Icons.Outlined.Sort, contentDescription = "並び替え", modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "並び替え", modifier = Modifier.size(18.dp))
           }
           DropdownMenu(
             expanded = sortMenuExpanded,
@@ -156,7 +159,9 @@ fun WishlistScreen(
     // 状態フィルタ
     item {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         StatusFilter.entries.forEach { filter ->
