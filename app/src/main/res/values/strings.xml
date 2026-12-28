@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">minamo</string>
+    <string name="notification_channel_name">欲しいものリマインド</string>
+    <string name="notification_channel_description">スクショから登録した欲しいものを見直すタイミングをお知らせします。</string>
+    <string name="notification_private_title">minamo</string>
+    <string name="notification_private_text">見直すタイミングの欲しいものがあります</string>
+    <string name="action_bought">買った！</string>
+    <string name="action_later">あとで</string>
+    <string name="action_unneeded">いらない</string>
+    <string name="cd_cat_room">本棚のある部屋で本を読む黒猫</string>
+    <string name="cd_cat_portrait">ソファで本を読む黒猫</string>
+    <string name="cd_app_icon">minamoのアイコン</string>
+    <string name="cd_missing_image">画像が見つかりません</string>
+</resources>

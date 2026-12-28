@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- v6設計：クラウドバックアップから画像ファイルを除外（DBと設定だけ復元） -->
+        <exclude domain="file" path="wish_images/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="wish_images/" />
+    </device-transfer>
+</data-extraction-rules>

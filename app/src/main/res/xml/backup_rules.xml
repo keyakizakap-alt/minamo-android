@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- v6設計：Auto Backup 25MB上限を守るため、画像ファイルはバックアップ対象から除外 -->
+    <exclude domain="file" path="wish_images/" />
+</full-backup-content>
