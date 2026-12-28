@@ -33,7 +33,7 @@ keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -ke
 
 ## Play Console の申告
 
-- [ ] プライバシーポリシー：[privacy-policy.md](privacy-policy.md) の【要記入】を埋め、誰でも開ける URL で公開して登録する
+- [ ] プライバシーポリシー：[site/index.html](../../site/index.html) を、誰でも開ける URL で公開して登録する。Play Console で開発者名と連絡先メールを設定し、掲載ページに表示されることを確認する
 - [ ] データセーフティ（下の回答案）
 - [ ] コンテンツのレーティング、対象年齢、広告なし、ログイン不要の申告
 - [ ] 掲載文、アイコン（512×512）、フィーチャーグラフィック（1024×500）、スクリーンショット
